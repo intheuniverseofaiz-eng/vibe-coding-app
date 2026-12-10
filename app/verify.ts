@@ -339,7 +339,9 @@ async function startService(
 ): Promise<string | null> {
 	const start =
 		`cd ${shellEscape(serviceDir)} && rm -f /tmp/smoke.log && ` +
-		`(nohup env PORT=${SMOKE_PORT} DATABASE_URL=${shellEscape(opts.databaseUrl)} ` +
+		// setsid gives the service its own process group, so stopService can
+		// stop the server that `npm start` spawns, not just npm.
+		`(setsid nohup env PORT=${SMOKE_PORT} DATABASE_URL=${shellEscape(opts.databaseUrl)} ` +
 		`${startCommand} >/tmp/smoke.log 2>&1 & echo $! >/tmp/smoke.pid) && ` +
 		`for _ in $(seq 1 ${BOOT_ATTEMPTS}); do sleep 1; ` +
 		`if curl -fsS -m 2 http://127.0.0.1:${SMOKE_PORT}${opts.readyPath} >/dev/null 2>&1; then ok=1; break; fi; done; ` +
@@ -349,9 +351,19 @@ async function startService(
 	return result.exitCode === 0 ? null : result.output.slice(0, 2_000);
 }
 
+/**
+ * Stop the whole process group and wait for it to go. Killing only the pid
+ * that `npm start` returns leaves its node child on SMOKE_PORT, so the next
+ * boot fails with EADDRINUSE and the probe reaches the stale server instead.
+ */
 async function stopService(sandbox: Sandbox): Promise<void> {
 	await sandbox
-		.run('kill "$(cat /tmp/smoke.pid)" 2>/dev/null; rm -f /tmp/smoke.pid; true')
+		.run(
+			'p="$(cat /tmp/smoke.pid 2>/dev/null)"; if [ -n "$p" ]; then ' +
+				'kill -TERM -- "-$p" 2>/dev/null; ' +
+				'for _ in $(seq 1 10); do kill -0 -- "-$p" 2>/dev/null || break; sleep 0.5; done; ' +
+				'kill -KILL -- "-$p" 2>/dev/null; fi; rm -f /tmp/smoke.pid; true',
+		)
 		.catch(() => {});
 }
 
