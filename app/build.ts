@@ -13,7 +13,7 @@ import {
 	type Manifest,
 } from "./contracts.js";
 import type { Image } from "./images.js";
-import type { Sandbox } from "./sandbox.js";
+import { type Sandbox, shellEscape } from "./sandbox.js";
 import { setRunStage } from "./store.js";
 import { verifyAppTask } from "./verify.js";
 
@@ -46,6 +46,10 @@ export async function buildAndVerify(opts: {
 		builderMessage(opts),
 		"builder",
 	);
+
+	if (process.env.DEMO_PLANT_BUG === "1" && opts.databaseUrl) {
+		await plantDemoBug(opts.sandbox, opts.appDir, opts.runId);
+	}
 
 	for (let round = 0; round <= MAX_BUILD_ROUNDS; round++) {
 		await setRunStage(opts.runId, "verifying");
@@ -89,6 +93,42 @@ export async function buildAndVerify(opts: {
 		manifest: buildOutput.manifest,
 		failures: "Verification never completed.",
 	};
+}
+
+/**
+ * Demo only, off unless DEMO_PLANT_BUG=1 is set on the workflows service.
+ * After the builder finishes, it turns the first `create table` in the app's
+ * SQL into the typo `creat table`, so the first verification fails against
+ * the real Postgres and the repair loop has a genuine error to fix. It logs
+ * the file it changed, so the sabotage is on the record.
+ */
+async function plantDemoBug(
+	sandbox: Sandbox,
+	appDir: string,
+	runId: string,
+): Promise<void> {
+	const found = await sandbox.run(
+		`cd ${shellEscape(appDir)} && find . -name node_modules -prune -o -name '*.sql' -print`,
+	);
+	const files = found.output
+		.split("\n")
+		.map((line) => line.trim().replace(/^\.\//, ""))
+		.filter((line) => line.endsWith(".sql"))
+		.sort(
+			(a, b) =>
+				Number(b.endsWith("schema.sql")) - Number(a.endsWith("schema.sql")),
+		);
+	for (const file of files) {
+		const path = `${appDir}/${file}`;
+		const sql = await sandbox.readFile(path);
+		if (!/create\s+table/i.test(sql)) continue;
+		await sandbox.writeFile(path, sql.replace(/(creat)e(\s+table)/i, "$1$2"));
+		console.log(JSON.stringify({ event: "demo_bug_planted", runId, file }));
+		return;
+	}
+	console.log(
+		JSON.stringify({ event: "demo_bug_not_planted", runId, files }),
+	);
 }
 
 export function runBuilder(
