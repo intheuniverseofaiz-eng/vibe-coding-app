@@ -44,7 +44,7 @@ function localSandbox(timedOutCommand?: string) {
 			return { output: "", exitCode: 124 };
 		}
 		const command = wrapped.replace(
-			/timeout --signal=TERM --kill-after=5s [0-9.]+s sh -c /,
+			/timeout --signal=TERM --kill-after=5s [0-9.]+s setsid -w sh -c /,
 			"sh -c ",
 		);
 		try {
@@ -158,7 +158,7 @@ describe("sandbox tools", () => {
 
 		expect(Date.now() - started).toBeLessThan(2_000);
 		expect(ctx.commands[0]).toContain(
-			"timeout --signal=TERM --kill-after=5s 0.05s sh -c",
+			"timeout --signal=TERM --kill-after=5s 0.05s setsid -w sh -c",
 		);
 		expect(timedOut).toEqual({
 			content: "Command timed out after 0.05 seconds.",

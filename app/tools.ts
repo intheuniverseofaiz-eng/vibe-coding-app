@@ -1,4 +1,5 @@
 /** The tools an agent can be granted, and the Tool contract itself. */
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { resolveSandboxPath } from "./policy.js";
 import { type Sandbox, shellEscape } from "./sandbox.js";
@@ -181,9 +182,19 @@ export function sandboxExecTool(
 			const cwd = resolveSandboxPath(ctx.workDir, input.cwd ?? ".");
 			if ("error" in cwd) return pathError(cwd.error);
 
+			// A process the command leaves in the background (a test server,
+			// say) inherits the exec's output pipe and holds it open after the
+			// command ends, so the exec never returns and `timeout` never fires.
+			// So the output goes to a file, the command gets its own session,
+			// and whatever still carries this call's tag afterwards is killed.
+			const tag = `exec-${randomUUID()}`;
 			const command =
-				`cd ${shellEscape(cwd.path)} && ` +
-				`timeout --signal=TERM --kill-after=5s ${timeoutSeconds}s sh -c ${shellEscape(input.command)}`;
+				`cd ${shellEscape(cwd.path)} && out=$(mktemp) && ` +
+				`FACTORY_EXEC_TAG=${tag} timeout --signal=TERM --kill-after=5s ${timeoutSeconds}s ` +
+				`setsid -w sh -c ${shellEscape(input.command)} </dev/null >"$out" 2>&1; rc=$?; ` +
+				`cat "$out"; rm -f "$out"; ` +
+				`for p in $(grep -l "FACTORY_EXEC_TAG=${tag}" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3); do kill -9 "$p" 2>/dev/null; done; ` +
+				`exit $rc`;
 			const { output, exitCode } = await ctx.sandbox.run(command);
 			if (exitCode === 124 || exitCode === 137) {
 				return {

@@ -131,6 +131,11 @@ export const builder: Agent = {
 		- Every web_service must serve a health endpoint that responds without
 		  depending on a database, so Render's health check passes before
 		  traffic arrives.
+		- Never leave a process running in the background. If you start a
+		  server to try it, stop it in the same command, for example
+		  \`node dist/index.js & pid=$!; sleep 1; curl …; kill $pid\`. A
+		  process that outlives its command keeps sandbox__exec from
+		  returning. Verification boots the app for you anyway.
 		- Do not run git — the workflow owns commits and deployment.
 		- Only regular files are published. Do not make a symbolic link or a
 		  .git directory in the app directory; copy a file instead of linking
