@@ -9,7 +9,14 @@ It is a reference app: real, running TypeScript that shows how Render
 Workflows, Sandboxes, Blueprints, Postgres, and the read-only Render MCP server
 fit together in an agent product.
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy-template/api/github/start?template_repo=vibe-coding-app)
+> This is a copy of Render's [render-examples/vibe-coding-app](https://github.com/render-examples/vibe-coding-app)
+> (MIT, as of `567a037`) with two fixes: background processes no longer hang `sandbox__exec` (`cd7acfc`), and
+> `verify-app` stops the whole smoke-test process group, so a leftover server can't cause a false 500 (`a6220ae`).
+> `DEMO_PLANT_BUG=1` (`9de3b7e`) plants a typo after the first build to show the repair loop; it is off unless set.
+> The app built in the video is in
+> [render-agent-apps](https://github.com/intheuniverseofaiz-eng/render-agent-apps).
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/intheuniverseofaiz-eng/vibe-coding-app)
 
 Before you deploy, prepare:
 
@@ -110,9 +117,9 @@ paid plans and bill until you delete the app.
 
 ## Deploy the factory to Render
 
-Click **Deploy to Render** above to fork this repository into your GitHub
-account and create a Blueprint from your fork, or create a Blueprint from this
-repository's `render.yaml` yourself. It creates the gateway, the workflow service, and their database
+Click **Deploy to Render** above to create a Blueprint from this repository's
+`render.yaml`, or fork it first and create the Blueprint from your fork if you
+want to change the code. It creates the gateway, the workflow service, and their database
 in a `vibe-factory` project, and prompts you once for each secret.
 [docs/0_QUICKSTART.md](docs/0_QUICKSTART.md#deploy-the-factory-to-render)
 has the full steps.
